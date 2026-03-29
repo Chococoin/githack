@@ -1,0 +1,82 @@
+# Modulo 1: Primeras queries con la GraphQL API de GitHub
+# Usa el Explorer: https://docs.github.com/en/graphql/overview/explorer
+
+# Query 1: Tu propio perfil
+query MiPerfil {
+  viewer {
+    login
+    name
+    bio
+    location
+    company
+    createdAt
+    followers {
+      totalCount
+    }
+    repositories {
+      totalCount
+    }
+  }
+}
+
+# Query 2: Consultar un usuario publico
+query Usuario {
+  user(login: "torvalds") {
+    login
+    name
+    bio
+    repositories(first: 5, orderBy: {field: STARGAZERS, direction: DESC}) {
+      nodes {
+        name
+        description
+        stargazerCount
+        primaryLanguage {
+          name
+        }
+      }
+    }
+  }
+}
+
+# Query 3: Commits recientes de un repositorio
+query CommitsRecientes {
+  repository(owner: "facebook", name: "react") {
+    defaultBranchRef {
+      target {
+        ... on Commit {
+          history(first: 5) {
+            nodes {
+              message
+              author {
+                name
+                date
+              }
+              additions
+              deletions
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+# Query 4: Issues abiertos de un repositorio
+query IssuesAbiertos {
+  repository(owner: "facebook", name: "react") {
+    issues(first: 5, states: OPEN, orderBy: {field: CREATED_AT, direction: DESC}) {
+      nodes {
+        title
+        createdAt
+        author {
+          login
+        }
+        labels(first: 3) {
+          nodes {
+            name
+          }
+        }
+      }
+    }
+  }
+}
