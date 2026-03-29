@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GitHack — Contributor Interest Map</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#0a0a0f;--surface:#12121a;--border:#1e1e2e;
+    --text:#c8c8d4;--text-dim:#6a6a7a;--text-bright:#eeeef4;
+    --green:#22c55e;--orange:#f59e0b;--purple:#a855f7;--blue:#3b82f6;
+    --accent:#22c55e;
+  }
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
+
+  /* LAYOUT */
+  .app{display:flex;height:100vh}
+  .sidebar{
+    width:340px;min-width:340px;height:100vh;overflow-y:auto;
+    background:var(--surface);border-right:1px solid var(--border);
+    display:flex;flex-direction:column;z-index:100;
+  }
+  .sidebar::-webkit-scrollbar{width:4px}
+  .sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+  .main{flex:1;position:relative;overflow:hidden}
+
+  /* SIDEBAR SECTIONS */
+  .sb-header{padding:20px;border-bottom:1px solid var(--border)}
+  .sb-header h1{font-family:'Space Mono',monospace;font-size:16px;font-weight:700;color:var(--text-bright);margin-bottom:4px}
+  .sb-header p{font-size:12px;color:var(--text-dim)}
+
+  .sb-section{padding:16px 20px;border-bottom:1px solid var(--border)}
+  .sb-section h3{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:12px}
+
+  /* TOKEN */
+  .token-input{
+    width:100%;padding:8px 10px;font-family:'Space Mono',monospace;font-size:11px;
+    background:var(--bg);border:1px solid var(--border);border-radius:6px;
+    color:var(--text-bright);outline:none;
+  }
+  .token-input:focus{border-color:var(--accent)}
+  .token-input::placeholder{color:var(--text-dim)}
+
+  /* SEARCH */
+  .search-row{display:flex;gap:6px;margin-bottom:8px}
+  .search-input{
+    flex:1;padding:8px 10px;font-family:'Space Mono',monospace;font-size:11px;
+    background:var(--bg);border:1px solid var(--border);border-radius:6px;
+    color:var(--text-bright);outline:none;
+  }
+  .search-input:focus{border-color:var(--accent)}
+  .search-input::placeholder{color:var(--text-dim)}
+
+  .category-input{
+    width:100%;padding:8px 10px;font-family:'Space Mono',monospace;font-size:11px;
+    background:var(--bg);border:1px solid var(--border);border-radius:6px;
+    color:var(--text-bright);outline:none;margin-bottom:8px;
+  }
+  .category-input:focus{border-color:var(--accent)}
+
+  .btn{
+    font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.5px;
+    padding:8px 14px;border:1px solid var(--border);border-radius:6px;
+    background:var(--bg);color:var(--text);cursor:pointer;
+    transition:all .15s;white-space:nowrap;
+  }
+  .btn:hover{border-color:var(--text-dim);color:var(--text-bright)}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#000;font-weight:700}
+  .btn-primary:hover{opacity:.85}
+  .btn-primary:disabled{opacity:.4;cursor:not-allowed}
+
+  .btn-sm{padding:6px 10px;font-size:10px}
+
+  /* CATEGORIES */
+  .cat-list{display:flex;flex-direction:column;gap:6px}
+  .cat-item{
+    display:flex;align-items:center;gap:8px;padding:8px 10px;
+    background:var(--bg);border:1px solid var(--border);border-radius:6px;
+    font-size:12px;cursor:pointer;transition:all .15s;
+  }
+  .cat-item:hover{border-color:var(--text-dim)}
+  .cat-item.active{border-color:color-mix(in srgb, var(--cat-color) 60%, transparent)}
+  .cat-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+  .cat-name{flex:1;font-family:'Space Mono',monospace;font-size:11px;color:var(--text-bright)}
+  .cat-count{font-family:'Space Mono',monospace;font-size:10px;color:var(--text-dim)}
+  .cat-remove{color:var(--text-dim);font-size:14px;cursor:pointer;padding:0 4px}
+  .cat-remove:hover{color:#ef4444}
+
+  /* REPOS IN CATEGORY */
+  .cat-repos{font-size:10px;color:var(--text-dim);margin-top:4px;line-height:1.5}
+
+  /* LOG */
+  .log{
+    flex:1;padding:16px 20px;overflow-y:auto;font-family:'Space Mono',monospace;
+    font-size:10px;line-height:1.6;color:var(--text-dim);
+  }
+  .log-entry{margin-bottom:2px}
+  .log-ok{color:var(--green)}
+  .log-err{color:#ef4444}
+  .log-info{color:var(--blue)}
+
+  /* STATS BAR */
+  .stats-bar{
+    position:absolute;top:16px;left:16px;z-index:50;
+    display:flex;gap:16px;
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:8px;padding:10px 18px;
+  }
+  .stat{display:flex;align-items:baseline;gap:5px}
+  .stat-val{font-family:'Space Mono',monospace;font-size:16px;font-weight:700;color:var(--text-bright)}
+  .stat-label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--text-dim)}
+
+  /* TOOLTIP */
+  .tooltip{
+    position:fixed;z-index:200;pointer-events:none;
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:8px;padding:14px 18px;max-width:340px;
+    box-shadow:0 16px 48px rgba(0,0,0,.6);
+    opacity:0;transition:opacity .15s;font-size:13px;line-height:1.5;
+  }
+  .tooltip.visible{opacity:1}
+  .tooltip .tt-name{font-family:'Space Mono',monospace;font-size:14px;font-weight:700;color:var(--text-bright);margin-bottom:4px}
+  .tooltip .tt-email{color:var(--green);font-family:'Space Mono',monospace;font-size:12px;margin-bottom:6px}
+  .tooltip .tt-cats{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+  .tooltip .tt-cat{font-size:10px;padding:2px 8px;border-radius:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+  .tooltip .tt-repos{color:var(--text-dim);font-size:11px;font-family:'Space Mono',monospace;line-height:1.6}
+
+  /* LEGEND */
+  .legend{
+    position:absolute;bottom:16px;right:16px;z-index:50;
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:8px;padding:12px 16px;font-size:11px;
+  }
+  .legend-item{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+  .legend-item:last-child{margin-bottom:0}
+  .legend-dot{width:8px;height:8px;border-radius:50%}
+  .legend-ring{width:8px;height:8px;border-radius:50%;border:2px solid var(--text-dim)}
+  .legend-glow{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green)}
+
+  /* LOADING */
+  .spinner{display:inline-block;width:12px;height:12px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite;margin-right:6px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* TABS */
+  .tab-btn{
+    font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.5px;
+    padding:7px 16px;border:1px solid var(--border);
+    background:transparent;color:var(--text-dim);cursor:pointer;
+    transition:all .15s;
+  }
+  .tab-btn:first-child{border-radius:6px 0 0 6px}
+  .tab-btn:last-child{border-radius:0 6px 6px 0}
+  .tab-btn+.tab-btn{border-left:none}
+  .tab-btn.active{background:var(--accent);border-color:var(--accent);color:#000;font-weight:700}
+  .tab-btn:not(.active):hover{border-color:var(--text-dim);color:var(--text)}
+
+  svg{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sb-header">
+      <h1>GitHack Explorer</h1>
+      <p>Search GitHub repos, build contributor graphs</p>
+    </div>
+
+    <!-- TOKEN -->
+    <div class="sb-section">
+      <h3>GitHub Token</h3>
+      <input type="password" class="token-input" id="token" placeholder="Auto-detected from server...">
+      <div id="tokenStatus" style="font-size:10px;margin-top:6px;color:var(--text-dim)"></div>
+    </div>
+
+    <!-- SEARCH TABS -->
+    <div class="sb-section">
+      <div style="display:flex;gap:0;margin-bottom:12px">
+        <button class="tab-btn active" id="tabRepo" onclick="switchTab('repo')">Repo</button>
+        <button class="tab-btn" id="tabUser" onclick="switchTab('user')">User</button>
+        <button class="tab-btn" id="tabStars" onclick="switchTab('stars')">Stars</button>
+      </div>
+
+      <!-- REPO SEARCH -->
+      <div id="panelRepo">
+        <input class="category-input" id="catInput" placeholder="Category name (e.g. ai, gaming, rust)">
+        <div class="search-row">
+          <input class="search-input" id="repoInput" placeholder="owner/repo (e.g. torvalds/linux)">
+          <button class="btn btn-primary" id="addBtn" onclick="addRepo()">Scan</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn btn-sm" onclick="quickAdd('ai')">+ AI</button>
+          <button class="btn btn-sm" onclick="quickAdd('rust')">+ Rust</button>
+          <button class="btn btn-sm" onclick="quickAdd('gaming')">+ Gaming</button>
+          <button class="btn btn-sm" onclick="quickAdd('devops')">+ DevOps</button>
+          <button class="btn btn-sm" onclick="quickAdd('mobile')">+ Mobile</button>
+        </div>
+      </div>
+
+      <!-- USER SEARCH -->
+      <div id="panelUser" style="display:none">
+        <div class="search-row">
+          <input class="search-input" id="userInput" placeholder="GitHub username (e.g. torvalds)">
+          <button class="btn btn-primary" id="userBtn" onclick="scanUser()">Scan</button>
+        </div>
+        <p style="font-size:10px;color:var(--text-dim);margin-top:6px">
+          Scans the user's top repos and adds their collaborators grouped by repo as categories.
+        </p>
+      </div>
+
+      <!-- STARS SEARCH -->
+      <div id="panelStars" style="display:none">
+        <div class="search-row">
+          <input class="search-input" id="starsInput" placeholder="owner/repo (e.g. Chococoin/june)">
+          <button class="btn btn-primary" id="starsBtn" onclick="scanStars()">Scan</button>
+        </div>
+        <div style="margin-top:8px">
+          <label style="font-size:10px;color:var(--text-dim);display:flex;align-items:center;gap:6px">
+            <span>Max pages:</span>
+            <select id="starsPages" style="background:var(--bg);border:1px solid var(--border);color:var(--text-bright);padding:4px 8px;border-radius:4px;font-family:'Space Mono',monospace;font-size:10px">
+              <option value="1">100 stars</option>
+              <option value="3">300 stars</option>
+              <option value="5" selected>500 stars</option>
+              <option value="10">1000 stars</option>
+            </select>
+          </label>
+        </div>
+        <p style="font-size:10px;color:var(--text-dim);margin-top:6px">
+          Fetches stargazers of a repo — who starred it, their profile &amp; email. Paginates 100 per request.
+        </p>
+      </div>
+    </div>
+
+    <!-- CATEGORIES -->
+    <div class="sb-section">
+      <h3>Categories</h3>
+      <div class="cat-list" id="catList"></div>
+    </div>
+
+    <!-- LOG -->
+    <div class="log" id="log"></div>
+  </div>
+
+  <!-- MAIN GRAPH AREA -->
+  <div class="main">
+    <div class="stats-bar" id="stats"></div>
+    <div class="tooltip" id="tooltip"></div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-glow"></div><span style="color:var(--text-dim)">Has public email</span></div>
+      <div class="legend-item"><div class="legend-ring"></div><span style="color:var(--text-dim)">No email</span></div>
+    </div>
+    <svg id="graph"></svg>
+  </div>
+</div>
+
+<script>
+// ─── STATE ───
+const CAT_PALETTE = [
+  '#22c55e','#f59e0b','#a855f7','#3b82f6','#ef4444','#06b6d4','#ec4899','#84cc16','#f97316','#6366f1',
+  '#14b8a6','#e11d4f','#8b5cf6','#eab308','#0ea5e9'
+];
+let colorIdx = 0;
+
+let state = {
+  categories: {},   // { name: { color, repos: ['owner/repo'], visible: true } }
+  users: {},        // { login: { name, email, bio, categories: Set, repos: [] } }
+};
+
+let simulation, svgG, linkEls, nodeEls;
+
+// ─── TABS ───
+function switchTab(tab) {
+  document.getElementById('panelRepo').style.display = tab === 'repo' ? 'block' : 'none';
+  document.getElementById('panelUser').style.display = tab === 'user' ? 'block' : 'none';
+  document.getElementById('panelStars').style.display = tab === 'stars' ? 'block' : 'none';
+  document.getElementById('tabRepo').className = `tab-btn ${tab === 'repo' ? 'active' : ''}`;
+  document.getElementById('tabUser').className = `tab-btn ${tab === 'user' ? 'active' : ''}`;
+  document.getElementById('tabStars').className = `tab-btn ${tab === 'stars' ? 'active' : ''}`;
+}
+
+// ─── USER SEARCH ───
+const USER_REPOS_QUERY = `
+  query ($login: String!) {
+    user(login: $login) {
+      login name email bio company location websiteUrl
+      repositories(first: 10, orderBy: {field: PUSHED_AT, direction: DESC}, ownerAffiliations: OWNER) {
+        nodes {
+          name
+          owner { login }
+          defaultBranchRef {
+            target {
+              ... on Commit {
+                history(first: 50) {
+                  nodes {
+                    author {
+                      user { login name email bio company location websiteUrl }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+async function scanUser() {
+  const username = document.getElementById('userInput').value.trim();
+  if (!username) { log('Enter a GitHub username', 'err'); return; }
+
+  const manualToken = document.getElementById('token').value.trim();
+  if (!manualToken && !useProxy) { log('No token available', 'err'); return; }
+
+  const btn = document.getElementById('userBtn');
+  btn.disabled = true;
+  btn.textContent = '...';
+  log(`Scanning user @${username}...`);
+
+  let res;
+  const body = JSON.stringify({ query: USER_REPOS_QUERY, variables: { login: username } });
+
+  if (useProxy && !manualToken) {
+    res = await fetch('/api/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  } else {
+    res = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { Authorization: `bearer ${manualToken}`, 'Content-Type': 'application/json' }, body,
+    });
+  }
+
+  const json = await res.json();
+  if (json.errors) { log(`Error: ${json.errors[0].message}`, 'err'); btn.disabled = false; btn.textContent = 'Scan'; return; }
+
+  const user = json.data?.user;
+  if (!user) { log(`User @${username} not found`, 'err'); btn.disabled = false; btn.textContent = 'Scan'; return; }
+
+  const repos = user.repositories?.nodes || [];
+  log(`@${username}: ${user.name || '-'} | ${repos.length} repos found`, 'info');
+
+  // Add the user themselves
+  const userCatName = `user:${username}`;
+  if (!state.categories[userCatName]) {
+    state.categories[userCatName] = { color: CAT_PALETTE[colorIdx++ % CAT_PALETTE.length], repos: [], visible: true };
+  }
+
+  // Process each repo
+  for (const repo of repos) {
+    const repoFullName = `${repo.owner.login}/${repo.name}`;
+    const commits = repo.defaultBranchRef?.target?.history?.nodes || [];
+    if (commits.length === 0) continue;
+
+    if (!state.categories[userCatName].repos.includes(repoFullName)) {
+      state.categories[userCatName].repos.push(repoFullName);
+    }
+
+    const seen = new Set();
+    let repoEmails = 0;
+    for (const c of commits) {
+      const u = c.author?.user;
+      if (!u || !u.login || u.login.includes('[bot]') || seen.has(u.login)) continue;
+      seen.add(u.login);
+
+      if (!state.users[u.login]) {
+        state.users[u.login] = { ...u, categories: new Set(), repos: [] };
+      }
+      state.users[u.login].categories.add(userCatName);
+      if (!state.users[u.login].repos.includes(repoFullName)) state.users[u.login].repos.push(repoFullName);
+      if (u.email && !state.users[u.login].email) state.users[u.login].email = u.email;
+      if (u.email) repoEmails++;
+    }
+    log(`  ${repoFullName}: ${seen.size} contributors, ${repoEmails} emails`, 'ok');
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Scan';
+
+  renderCatList();
+  rebuildGraph();
+  updateStats();
+  saveState();
+  log(`Done scanning @${username}`, 'ok');
+}
+
+// ─── STARGAZERS SEARCH ───
+const STARGAZERS_QUERY = `
+  query ($owner: String!, $repo: String!, $first: Int!, $after: String) {
+    repository(owner: $owner, name: $repo) {
+      stargazerCount
+      stargazers(first: $first, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          login name email bio company location websiteUrl
+          followers { totalCount }
+          repositories(first: 5, orderBy: {field: STARGAZERS, direction: DESC}) {
+            nodes { name stargazerCount primaryLanguage { name } }
+          }
+        }
+      }
+    }
+  }
+`;
+
+async function scanStars() {
+  const repoStr = document.getElementById('starsInput').value.trim();
+  if (!repoStr || !repoStr.includes('/')) { log('Format: owner/repo', 'err'); return; }
+
+  const manualToken = document.getElementById('token').value.trim();
+  if (!manualToken && !useProxy) { log('No token available', 'err'); return; }
+
+  const [owner, repo] = repoStr.split('/');
+  const maxPages = parseInt(document.getElementById('starsPages').value);
+  const btn = document.getElementById('starsBtn');
+  btn.disabled = true;
+  btn.textContent = '...';
+
+  const catName = `stars:${repoStr}`;
+  if (!state.categories[catName]) {
+    state.categories[catName] = { color: CAT_PALETTE[colorIdx++ % CAT_PALETTE.length], repos: [repoStr], visible: true };
+  }
+
+  let cursor = null;
+  let totalFetched = 0;
+  let totalEmails = 0;
+  let totalStars = 0;
+  let page = 0;
+
+  log(`Scanning stargazers of ${repoStr}...`);
+
+  while (page < maxPages) {
+    page++;
+    const variables = { owner, repo, first: 100, after: cursor };
+    const body = JSON.stringify({ query: STARGAZERS_QUERY, variables });
+
+    let res;
+    if (useProxy && !manualToken) {
+      res = await fetch('/api/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    } else {
+      res = await fetch('https://api.github.com/graphql', {
+        method: 'POST',
+        headers: { Authorization: `bearer ${manualToken}`, 'Content-Type': 'application/json' }, body,
+      });
+    }
+
+    const json = await res.json();
+    if (json.errors) { log(`Error: ${json.errors[0].message}`, 'err'); break; }
+
+    const repoData = json.data?.repository;
+    if (!repoData) { log(`Repo ${repoStr} not found`, 'err'); break; }
+
+    if (page === 1) {
+      totalStars = repoData.stargazerCount;
+      log(`${repoStr}: ${totalStars} total stars`, 'info');
+    }
+
+    const stargazers = repoData.stargazers.nodes;
+    const pageInfo = repoData.stargazers.pageInfo;
+
+    for (const u of stargazers) {
+      if (!u.login || u.login.includes('[bot]')) continue;
+
+      // Build top languages from their repos
+      const langs = u.repositories?.nodes
+        ?.map(r => r.primaryLanguage?.name)
+        .filter(Boolean) || [];
+      const topLang = [...new Set(langs)].slice(0, 3).join(', ');
+
+      if (!state.users[u.login]) {
+        state.users[u.login] = {
+          login: u.login, name: u.name, email: u.email,
+          bio: u.bio, company: u.company, location: u.location,
+          websiteUrl: u.websiteUrl, categories: new Set(), repos: [],
+          followers: u.followers?.totalCount || 0,
+          topLangs: topLang,
+        };
+      }
+      state.users[u.login].categories.add(catName);
+      if (!state.users[u.login].repos.includes(repoStr)) state.users[u.login].repos.push(repoStr);
+      if (u.email && !state.users[u.login].email) state.users[u.login].email = u.email;
+      if (u.email) totalEmails++;
+      // Update extra fields
+      if (u.followers?.totalCount) state.users[u.login].followers = u.followers.totalCount;
+      if (topLang) state.users[u.login].topLangs = topLang;
+
+      totalFetched++;
+    }
+
+    log(`  Page ${page}: ${stargazers.length} stargazers (${totalEmails} emails so far)`, 'ok');
+
+    if (!pageInfo.hasNextPage) { log('  All stargazers fetched', 'info'); break; }
+    cursor = pageInfo.endCursor;
+  }
+
+  log(`Done: ${totalFetched}/${totalStars} stargazers, ${totalEmails} with email (${totalFetched ? ((totalEmails/totalFetched)*100).toFixed(1) : 0}%)`, 'ok');
+
+  btn.disabled = false;
+  btn.textContent = 'Scan';
+
+  renderCatList();
+  rebuildGraph();
+  updateStats();
+  saveState();
+}
+
+// ─── QUICK ADD PRESETS ───
+const PRESETS = {
+  ai: ['huggingface/transformers', 'langchain-ai/langchain', 'openai/openai-python'],
+  rust: ['rust-lang/rust', 'denoland/deno', 'tauri-apps/tauri'],
+  gaming: ['godotengine/godot', 'bevyengine/bevy', 'unity-technologies/open-project-1'],
+  devops: ['kubernetes/kubernetes', 'hashicorp/terraform', 'docker/compose'],
+  mobile: ['flutter/flutter', 'facebook/react-native', 'expo/expo'],
+};
+
+function quickAdd(preset) {
+  document.getElementById('catInput').value = preset;
+  const repos = PRESETS[preset] || [];
+  if (repos.length) {
+    document.getElementById('repoInput').value = repos[0];
+    log(`Preset "${preset}" loaded: ${repos.length} repos`, 'info');
+    log(`Scanning all ${preset} repos...`, 'info');
+    scanMultiple(preset, repos);
+  }
+}
+
+async function scanMultiple(category, repos) {
+  const btn = document.getElementById('addBtn');
+  btn.disabled = true;
+  btn.textContent = '...';
+  for (const r of repos) {
+    document.getElementById('repoInput').value = r;
+    await scanRepo(category, r);
+  }
+  btn.disabled = false;
+  btn.textContent = 'Scan';
+}
+
+// ─── GITHUB API ───
+const QUERY = `
+  query ($owner: String!, $repo: String!) {
+    repository(owner: $owner, name: $repo) {
+      defaultBranchRef {
+        target {
+          ... on Commit {
+            history(first: 100) {
+              nodes {
+                author {
+                  user { login name email bio company location websiteUrl }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+let useProxy = false;
+
+async function checkTokenProxy() {
+  try {
+    const res = await fetch('/api/token-status');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.hasToken) {
+        useProxy = true;
+        document.getElementById('tokenStatus').innerHTML = `<span style="color:var(--green)">● Token loaded from server (${data.prefix})</span>`;
+        return;
+      }
+    }
+  } catch {}
+  document.getElementById('tokenStatus').innerHTML = `<span style="color:var(--orange)">Paste token above, or run: node server.mjs</span>`;
+}
+
+async function fetchContributors(owner, repo) {
+  const manualToken = document.getElementById('token').value.trim();
+
+  if (!manualToken && !useProxy) {
+    log('No token. Paste one above or run: node server.mjs', 'err');
+    return null;
+  }
+
+  let res;
+  const body = JSON.stringify({ query: QUERY, variables: { owner, repo } });
+
+  if (useProxy && !manualToken) {
+    res = await fetch('/api/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  } else {
+    res = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { Authorization: `bearer ${manualToken}`, 'Content-Type': 'application/json' },
+      body,
+    });
+  }
+
+  const json = await res.json();
+  if (json.errors) { log(`API error: ${json.errors[0].message}`, 'err'); return null; }
+
+  const commits = json.data?.repository?.defaultBranchRef?.target?.history?.nodes || [];
+  const seen = new Set();
+  const users = [];
+
+  for (const c of commits) {
+    const u = c.author?.user;
+    if (!u || !u.login || u.login.includes('[bot]') || seen.has(u.login)) continue;
+    seen.add(u.login);
+    users.push(u);
+  }
+  return users;
+}
+
+// ─── ADD REPO ───
+async function addRepo() {
+  const cat = document.getElementById('catInput').value.trim().toLowerCase().replace(/\s+/g, '_');
+  const repoStr = document.getElementById('repoInput').value.trim();
+  if (!cat) { log('Enter a category name', 'err'); return; }
+  if (!repoStr || !repoStr.includes('/')) { log('Format: owner/repo', 'err'); return; }
+  await scanRepo(cat, repoStr);
+}
+
+async function scanRepo(cat, repoStr) {
+  const [owner, repo] = repoStr.split('/');
+  const btn = document.getElementById('addBtn');
+
+  // Init category
+  if (!state.categories[cat]) {
+    state.categories[cat] = { color: CAT_PALETTE[colorIdx++ % CAT_PALETTE.length], repos: [], visible: true };
+  }
+
+  if (state.categories[cat].repos.includes(repoStr)) {
+    log(`${repoStr} already in "${cat}"`, 'info');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '...';
+  log(`Scanning ${repoStr}...`);
+
+  const users = await fetchContributors(owner, repo);
+  if (!users) { btn.disabled = false; btn.textContent = 'Scan'; return; }
+
+  state.categories[cat].repos.push(repoStr);
+
+  let newCount = 0;
+  let emailCount = 0;
+  for (const u of users) {
+    if (!state.users[u.login]) {
+      state.users[u.login] = { ...u, categories: new Set(), repos: [] };
+      newCount++;
+    }
+    state.users[u.login].categories.add(cat);
+    if (!state.users[u.login].repos.includes(repoStr)) state.users[u.login].repos.push(repoStr);
+    if (u.email && !state.users[u.login].email) state.users[u.login].email = u.email;
+    if (u.email) emailCount++;
+  }
+
+  log(`${repoStr}: ${users.length} contributors, ${emailCount} with email, ${newCount} new`, 'ok');
+
+  btn.disabled = false;
+  btn.textContent = 'Scan';
+
+  renderCatList();
+  rebuildGraph();
+  updateStats();
+  saveState();
+}
+
+// ─── PERSISTENCE ───
+function saveState() {
+  const s = {
+    categories: state.categories,
+    users: {}
+  };
+  for (const [login, u] of Object.entries(state.users)) {
+    s.users[login] = { ...u, categories: [...u.categories] };
+  }
+  localStorage.setItem('githack_state', JSON.stringify(s));
+}
+
+function loadState() {
+  const raw = localStorage.getItem('githack_state');
+  if (!raw) return false;
+  try {
+    const s = JSON.parse(raw);
+    state.categories = s.categories || {};
+    state.users = {};
+    for (const [login, u] of Object.entries(s.users || {})) {
+      state.users[login] = { ...u, categories: new Set(u.categories) };
+    }
+    // Restore color index
+    colorIdx = Object.keys(state.categories).length;
+    return Object.keys(state.users).length > 0;
+  } catch { return false; }
+}
+
+// Also try loading from data/graph.json on first load
+async function loadFromFile() {
+  try {
+    const res = await fetch('data/graph.json');
+    if (!res.ok) return false;
+    const data = await res.json();
+
+    const catLabels = { education: 'education', blockchain: 'blockchain', nft_defi: 'nft_defi', web2_core: 'web2_core' };
+
+    for (const n of data.nodes) {
+      if (n.type === 'category') {
+        if (!state.categories[n.id]) {
+          state.categories[n.id] = { color: n.color || CAT_PALETTE[colorIdx++ % CAT_PALETTE.length], repos: [], visible: true };
+        }
+      }
+    }
+
+    for (const n of data.nodes) {
+      if (n.type === 'user' && !n.id.includes('[bot]')) {
+        if (!state.users[n.id]) {
+          state.users[n.id] = { login: n.id, name: n.label, email: n.email, categories: new Set(n.categories || []), repos: n.repos || [] };
+        }
+        // Add repos to categories
+        for (const r of (n.repos || [])) {
+          for (const c of (n.categories || [])) {
+            if (state.categories[c] && !state.categories[c].repos.includes(r)) {
+              state.categories[c].repos.push(r);
+            }
+          }
+        }
+      }
+    }
+    return Object.keys(state.users).length > 0;
+  } catch { return false; }
+}
+
+// ─── UI ───
+function log(msg, type = '') {
+  const el = document.getElementById('log');
+  const cls = type === 'ok' ? 'log-ok' : type === 'err' ? 'log-err' : type === 'info' ? 'log-info' : '';
+  el.innerHTML += `<div class="log-entry ${cls}">${msg}</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderCatList() {
+  const el = document.getElementById('catList');
+  el.innerHTML = '';
+  for (const [name, cat] of Object.entries(state.categories)) {
+    const count = Object.values(state.users).filter(u => u.categories.has(name)).length;
+    const emailCount = Object.values(state.users).filter(u => u.categories.has(name) && u.email).length;
+    const div = document.createElement('div');
+    div.className = `cat-item ${cat.visible ? 'active' : ''}`;
+    div.style.setProperty('--cat-color', cat.color);
+    div.innerHTML = `
+      <div class="cat-dot" style="background:${cat.color}"></div>
+      <div style="flex:1">
+        <div class="cat-name">${name}</div>
+        <div class="cat-repos">${cat.repos.join(', ')}</div>
+      </div>
+      <span class="cat-count">${count} (${emailCount}✉)</span>
+      <span class="cat-remove" data-cat="${name}">✕</span>
+    `;
+    div.querySelector('.cat-remove').addEventListener('click', (e) => { e.stopPropagation(); removeCat(name); });
+    div.addEventListener('click', () => toggleCat(name));
+    el.appendChild(div);
+  }
+}
+
+function toggleCat(name) {
+  state.categories[name].visible = !state.categories[name].visible;
+  renderCatList();
+  rebuildGraph();
+  saveState();
+}
+
+function removeCat(name) {
+  delete state.categories[name];
+  for (const u of Object.values(state.users)) {
+    u.categories.delete(name);
+  }
+  // Remove orphan users
+  for (const [login, u] of Object.entries(state.users)) {
+    if (u.categories.size === 0) delete state.users[login];
+  }
+  renderCatList();
+  rebuildGraph();
+  updateStats();
+  saveState();
+}
+
+function updateStats() {
+  const users = Object.values(state.users);
+  const withEmail = users.filter(u => u.email).length;
+  const cats = Object.keys(state.categories).length;
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><span class="stat-val">${users.length}</span><span class="stat-label">Contributors</span></div>
+    <div class="stat"><span class="stat-val">${withEmail}</span><span class="stat-label">Emails</span></div>
+    <div class="stat"><span class="stat-val">${users.length ? ((withEmail/users.length)*100).toFixed(0) : 0}%</span><span class="stat-label">Rate</span></div>
+    <div class="stat"><span class="stat-val">${cats}</span><span class="stat-label">Categories</span></div>
+  `;
+}
+
+// ─── GRAPH ───
+function buildGraphData() {
+  const nodes = [];
+  const links = [];
+
+  for (const [name, cat] of Object.entries(state.categories)) {
+    if (!cat.visible) continue;
+    nodes.push({ id: `cat:${name}`, type: 'category', label: name, color: cat.color });
+  }
+
+  for (const [login, u] of Object.entries(state.users)) {
+    const visibleCats = [...u.categories].filter(c => state.categories[c]?.visible);
+    if (visibleCats.length === 0) continue;
+    nodes.push({
+      id: login, type: 'user', label: u.name || `@${login}`,
+      email: u.email, categories: visibleCats, repos: u.repos, color: state.categories[visibleCats[0]]?.color || '#666'
+    });
+    for (const c of visibleCats) {
+      links.push({ source: login, target: `cat:${c}` });
+    }
+  }
+
+  return { nodes, links };
+}
+
+function rebuildGraph() {
+  const svg = d3.select('#graph');
+  svg.selectAll('*').remove();
+
+  const rect = document.querySelector('.main').getBoundingClientRect();
+  const width = rect.width;
+  const height = rect.height;
+  svg.attr('viewBox', [0, 0, width, height]);
+
+  const defs = svg.append('defs');
+  const glow = defs.append('filter').attr('id', 'glow').attr('x', '-100%').attr('y', '-100%').attr('width', '300%').attr('height', '300%');
+  glow.append('feGaussianBlur').attr('stdDeviation', '3').attr('result', 'blur');
+  glow.append('feComposite').attr('in', 'SourceGraphic').attr('in2', 'blur').attr('operator', 'over');
+
+  svgG = svg.append('g');
+  svg.call(d3.zoom().scaleExtent([0.15, 6]).on('zoom', e => svgG.attr('transform', e.transform)));
+
+  const { nodes, links } = buildGraphData();
+  if (nodes.length === 0) return;
+
+  simulation = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d => d.id).distance(d => d.target?.type === 'category' || d.source?.type === 'category' ? 140 : 60).strength(0.35))
+    .force('charge', d3.forceManyBody().strength(d => d.type === 'category' ? -800 : -25))
+    .force('center', d3.forceCenter(width / 2, height / 2))
+    .force('collision', d3.forceCollide(d => d.type === 'category' ? 55 : 7))
+    .force('x', d3.forceX(width / 2).strength(0.025))
+    .force('y', d3.forceY(height / 2).strength(0.025));
+
+  linkEls = svgG.append('g').selectAll('line').data(links).join('line')
+    .attr('stroke', d => {
+      const t = typeof d.target === 'string' ? nodes.find(n => n.id === d.target) : d.target;
+      return t?.color || '#333';
+    })
+    .attr('stroke-opacity', 0.1)
+    .attr('stroke-width', 0.7);
+
+  const nodeG = svgG.append('g');
+  nodeEls = nodeG.selectAll('g').data(nodes, d => d.id).join('g')
+    .attr('cursor', 'pointer')
+    .call(d3.drag()
+      .on('start', (e, d) => { if (!e.active) simulation.alphaTarget(0.15).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+      .on('end', (e, d) => { if (!e.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
+    );
+
+  // Category nodes
+  nodeEls.filter(d => d.type === 'category').each(function(d) {
+    const g = d3.select(this);
+    g.append('circle').attr('r', 46).attr('fill', d.color).attr('fill-opacity', 0.06).attr('stroke', d.color).attr('stroke-width', 1).attr('stroke-opacity', 0.2);
+    g.append('circle').attr('r', 30).attr('fill', d.color).attr('fill-opacity', 0.12).attr('stroke', d.color).attr('stroke-width', 2);
+    g.append('text').text(d.label).attr('text-anchor', 'middle').attr('dy', '0.35em')
+      .attr('fill', d.color).attr('font-family', 'Space Mono, monospace').attr('font-size', '9px').attr('font-weight', '700').attr('letter-spacing', '1px').attr('text-transform', 'uppercase');
+  });
+
+  // User nodes
+  nodeEls.filter(d => d.type === 'user').each(function(d) {
+    const g = d3.select(this);
+    const color = d.color;
+    const r = d.categories?.length > 1 ? 6 : 4;
+    if (d.email) {
+      g.append('circle').attr('r', r + 4).attr('fill', color).attr('fill-opacity', 0.1);
+      g.append('circle').attr('r', r).attr('fill', color).attr('fill-opacity', 0.85).attr('stroke', color).attr('stroke-width', 1).attr('filter', 'url(#glow)');
+    } else {
+      g.append('circle').attr('r', r).attr('fill', 'none').attr('stroke', color).attr('stroke-width', 1).attr('stroke-opacity', 0.4);
+    }
+  });
+
+  // Tooltip
+  const tooltip = document.getElementById('tooltip');
+  nodeEls.filter(d => d.type === 'user')
+    .on('mouseenter', (e, d) => {
+      const badges = (d.categories || []).map(c => {
+        const col = state.categories[c]?.color || '#666';
+        return `<span class="tt-cat" style="background:${col}22;color:${col};border:1px solid ${col}44">${c}</span>`;
+      }).join('');
+      const userData = state.users[d.id];
+      const extras = [];
+      if (userData?.followers) extras.push(`${userData.followers} followers`);
+      if (userData?.topLangs) extras.push(userData.topLangs);
+      if (userData?.company) extras.push(userData.company);
+      if (userData?.location) extras.push(userData.location);
+
+      tooltip.innerHTML = `
+        <div class="tt-name">@${d.id}</div>
+        ${d.label !== `@${d.id}` ? `<div style="color:var(--text-dim);font-size:12px;margin-bottom:4px">${d.label}</div>` : ''}
+        ${d.email ? `<div class="tt-email">${d.email}</div>` : ''}
+        ${extras.length ? `<div style="color:var(--text-dim);font-size:11px;margin-bottom:6px">${extras.join(' · ')}</div>` : ''}
+        <div class="tt-cats">${badges}</div>
+        <div class="tt-repos">${(d.repos || []).join('<br>')}</div>
+      `;
+      tooltip.classList.add('visible');
+      linkEls.attr('stroke-opacity', l => {
+        const src = typeof l.source === 'string' ? l.source : l.source.id;
+        return src === d.id ? 0.5 : 0.03;
+      }).attr('stroke-width', l => {
+        const src = typeof l.source === 'string' ? l.source : l.source.id;
+        return src === d.id ? 2 : 0.7;
+      });
+    })
+    .on('mousemove', e => {
+      tooltip.style.left = Math.min(e.clientX + 16, window.innerWidth - 360) + 'px';
+      tooltip.style.top = Math.min(e.clientY - 10, window.innerHeight - 200) + 'px';
+    })
+    .on('mouseleave', () => {
+      tooltip.classList.remove('visible');
+      linkEls.attr('stroke-opacity', 0.1).attr('stroke-width', 0.7);
+    });
+
+  nodeEls.filter(d => d.type === 'category')
+    .on('mouseenter', (e, d) => {
+      const catName = d.id.replace('cat:', '');
+      const users = Object.values(state.users).filter(u => u.categories.has(catName));
+      const withEmail = users.filter(u => u.email).length;
+      tooltip.innerHTML = `
+        <div class="tt-name">${catName}</div>
+        <div style="color:var(--text-dim);font-size:12px;margin-top:4px">
+          ${users.length} contributors &middot; ${withEmail} with email (${users.length ? ((withEmail/users.length)*100).toFixed(0) : 0}%)<br>
+          Repos: ${state.categories[catName]?.repos.join(', ') || '-'}
+        </div>
+      `;
+      tooltip.classList.add('visible');
+      linkEls.attr('stroke-opacity', l => {
+        const tgt = typeof l.target === 'string' ? l.target : l.target.id;
+        return tgt === d.id ? 0.35 : 0.02;
+      });
+    })
+    .on('mousemove', e => {
+      tooltip.style.left = (e.clientX + 16) + 'px';
+      tooltip.style.top = (e.clientY - 10) + 'px';
+    })
+    .on('mouseleave', () => {
+      tooltip.classList.remove('visible');
+      linkEls.attr('stroke-opacity', 0.1);
+    });
+
+  simulation.on('tick', () => {
+    linkEls.attr('x1', d => d.source.x).attr('y1', d => d.source.y).attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+    nodeEls.attr('transform', d => `translate(${d.x},${d.y})`);
+  });
+}
+
+// ─── KEYBOARD ───
+document.getElementById('repoInput').addEventListener('keydown', e => { if (e.key === 'Enter') addRepo(); });
+document.getElementById('catInput').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('repoInput').focus(); });
+document.getElementById('userInput').addEventListener('keydown', e => { if (e.key === 'Enter') scanUser(); });
+document.getElementById('starsInput').addEventListener('keydown', e => { if (e.key === 'Enter') scanStars(); });
+
+// ─── INIT ───
+(async function init() {
+  await checkTokenProxy();
+
+  // Try localStorage first, then file
+  const hasLocal = loadState();
+  if (hasLocal) {
+    log('Loaded from local storage', 'info');
+  } else {
+    const hasFile = await loadFromFile();
+    if (hasFile) log('Loaded from data/graph.json', 'info');
+  }
+
+  if (Object.keys(state.users).length > 0) {
+    renderCatList();
+    rebuildGraph();
+    updateStats();
+    log(`${Object.keys(state.users).length} contributors, ${Object.keys(state.categories).length} categories`, 'ok');
+  } else {
+    updateStats();
+    log('Ready. Enter a token and scan a repo to start.', 'info');
+  }
+})();
+</script>
+</body>
+</html>

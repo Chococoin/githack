@@ -17,24 +17,22 @@ const query = `
     user(login: $login) {
       name
       login
-      contributionsCollection {
-        commitContributionsByRepository(maxRepositories: 1) {
-          repository {
-            name
-            owner {
-              login
-            }
-            defaultBranchRef {
-              target {
-                ... on Commit {
-                  history(first: 1) {
-                    nodes {
-                      message
-                      committedDate
-                      additions
-                      deletions
-                      url
-                    }
+      repositories(first: 1, orderBy: {field: PUSHED_AT, direction: DESC}) {
+        nodes {
+          name
+          owner {
+            login
+          }
+          defaultBranchRef {
+            target {
+              ... on Commit {
+                history(first: 1) {
+                  nodes {
+                    message
+                    committedDate
+                    additions
+                    deletions
+                    url
                   }
                 }
               }
@@ -68,7 +66,7 @@ if (!user) {
   process.exit(1);
 }
 
-const repos = user.contributionsCollection.commitContributionsByRepository;
+const repos = user.repositories.nodes;
 
 console.log(`\n  Hi! I'm ${user.name || user.login} (@${user.login})\n`);
 
@@ -77,7 +75,7 @@ if (repos.length === 0) {
   process.exit(0);
 }
 
-const repo = repos[0].repository;
+const repo = repos[0];
 const commit = repo.defaultBranchRef?.target?.history?.nodes?.[0];
 
 if (!commit) {
